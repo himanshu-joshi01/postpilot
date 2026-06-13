@@ -1,0 +1,113 @@
+// PostPilot data model.
+//
+// Dev uses SQLite so the project runs with zero external infra.
+// For production, switch `provider` to "postgresql" and point DATABASE_URL
+// at Postgres (Supabase/Neon/RDS). The schema below avoids DB-specific
+// features (no native enums/arrays) so the move is low-friction:
+// "status"/"platform" are strings validated in app code, and list-shaped
+// fields are stored as JSON strings.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  plan      String   @default("free") // free | pro | agency
+  createdAt DateTime @default(now())
+
+  users    User[]
+  accounts SocialAccount[]
+  posts    Post[]
+}
+
+model User {
+  id        String   @id @default(cuid())
+  orgId     String
+  email     String   @unique
+  name      String
+  role      String   @default("owner") // owner | admin | editor | viewer
+  createdAt DateTime @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  posts        Post[]
+
+  @@index([orgId])
+}
+
+model SocialAccount {
+  id          String    @id @default(cuid())
+  orgId       String
+  platform    String // linkedin | instagram | facebook | x | threads
+  externalId  String // the platform's user/page/account id
+  displayName String
+  avatarUrl   String?
+  // Tokens are stored encrypted at rest (see src/lib/crypto.ts).
+  accessToken    String
+  refreshToken   String?
+  tokenExpiresAt DateTime?
+  scopes         String? // space-separated granted scopes
+  status         String    @default("connected") // connected | expired | revoked | error
+  lastError      String?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  targets      PostTarget[]
+
+  @@unique([platform, externalId])
+  @@index([orgId])
+}
+
+model Post {
+  id          String    @id @default(cuid())
+  orgId       String
+  authorId    String
+  content     String
+  mediaUrls   String    @default("[]") // JSON array of media URLs
+  status      String    @default("draft") // draft | scheduled | publishing | published | partial | failed
+  scheduledAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  author       User         @relation(fields: [authorId], references: [id])
+  targets      PostTarget[]
+
+  @@index([orgId, status])
+  @@index([scheduledAt])
+}
+
+// A Post fans out to one row per destination account. The worker publishes
+// each target independently so one platform failing never blocks the others.
+model PostTarget {
+  id              String    @id @default(cuid())
+  postId          String
+  socialAccountId String
+  platform        String
+  contentOverride String? // per-platform text; falls back to Post.content
+  status          String    @default("pending") // pending | publishing | published | failed | skipped
+  externalPostId  String?
+  permalink       String?
+  error           String?
+  publishedAt     DateTime?
+  attempts        Int       @default(0)
+
+  // Lightweight engagement snapshot (synced post-publish).
+  likes       Int       @default(0)
+  comments    Int       @default(0)
+  shares      Int       @default(0)
+  impressions Int       @default(0)
+  metricsAt   DateTime?
+
+  post    Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  account SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@index([status])
+}
