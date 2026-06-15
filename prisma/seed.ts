@@ -1,10 +1,14 @@
 import { PrismaClient } from "@prisma/client";
 import { config } from "dotenv";
+import bcrypt from "bcryptjs";
 import { encrypt } from "../src/lib/crypto";
 
 config();
 
 const db = new PrismaClient();
+
+// Demo login: founder@acmestudio.co / demo12345
+const DEMO_PASSWORD = "demo12345";
 
 // Seeds a demo org, user, two connected accounts, and a spread of posts
 // (published, scheduled, draft, failed) so every screen has realistic data.
@@ -26,6 +30,7 @@ async function main() {
       orgId: org.id,
       email: "founder@acmestudio.co",
       name: "Jordan Avery",
+      passwordHash: await bcrypt.hash(DEMO_PASSWORD, 10),
       role: "owner",
     },
   });

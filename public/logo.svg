@@ -1,0 +1,26 @@
+<svg width="300" height="300" viewBox="0 0 300 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="300" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4F46E5"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded square background -->
+  <rect width="300" height="300" rx="64" fill="url(#bg)"/>
+
+  <!-- Paper plane (send / pilot) -->
+  <g transform="translate(72 78)">
+    <!-- main body -->
+    <path d="M156 12 L18 92 L70 108 L92 156 L156 12 Z" fill="#FFFFFF"/>
+    <!-- folded shadow wing -->
+    <path d="M156 12 L70 108 L92 156 L156 12 Z" fill="#C7D2FE"/>
+    <!-- flight trail -->
+    <path d="M156 12 L70 108" stroke="#4F46E5" stroke-width="3" stroke-linecap="round" opacity="0.35"/>
+  </g>
+
+  <!-- Schedule dots (three ascending, like a posting cadence) -->
+  <circle cx="206" cy="214" r="7" fill="#FFFFFF" opacity="0.9"/>
+  <circle cx="232" cy="200" r="7" fill="#FFFFFF" opacity="0.65"/>
+  <circle cx="258" cy="186" r="7" fill="#FFFFFF" opacity="0.4"/>
+</svg>

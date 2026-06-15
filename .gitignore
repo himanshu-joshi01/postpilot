@@ -24,6 +24,11 @@
 .DS_Store
 *.pem
 
+# dev media uploads + local sqlite db
+/public/uploads
+/prisma/*.db
+/prisma/*.db-journal
+
 # debug
 npm-debug.log*
 yarn-debug.log*

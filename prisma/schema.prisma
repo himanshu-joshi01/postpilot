@@ -1,18 +1,16 @@
 // PostPilot data model.
 //
-// Dev uses SQLite so the project runs with zero external infra.
-// For production, switch `provider` to "postgresql" and point DATABASE_URL
-// at Postgres (Supabase/Neon/RDS). The schema below avoids DB-specific
-// features (no native enums/arrays) so the move is low-friction:
-// "status"/"platform" are strings validated in app code, and list-shaped
-// fields are stored as JSON strings.
+// Postgres is the database (run it via `docker compose up -d`). The schema
+// keeps "status"/"platform" as plain strings validated in app code and stores
+// list-shaped fields as JSON strings, so it stays portable and easy to reason
+// about across environments.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -22,23 +20,62 @@ model Organization {
   plan      String   @default("free") // free | pro | agency
   createdAt DateTime @default(now())
 
+  // Stripe billing. Null until the org starts a subscription.
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?
+  subscriptionStatus   String? // active | trialing | past_due | canceled | ...
+  currentPeriodEnd     DateTime?
+
   users    User[]
   accounts SocialAccount[]
   posts    Post[]
 }
 
 model User {
-  id        String   @id @default(cuid())
-  orgId     String
-  email     String   @unique
-  name      String
-  role      String   @default("owner") // owner | admin | editor | viewer
-  createdAt DateTime @default(now())
+  id              String    @id @default(cuid())
+  orgId           String
+  email           String    @unique
+  name            String
+  passwordHash    String
+  role            String    @default("owner") // owner | admin | editor | viewer
+  emailVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
 
   organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   posts        Post[]
+  sessions     Session[]
+  authTokens   AuthToken[]
 
   @@index([orgId])
+}
+
+// Single-use tokens for email verification and password reset. Only the hash
+// is stored; the raw token travels in the emailed link.
+model AuthToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  type      String // verify | reset
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Server-side sessions. The session token lives in an httpOnly cookie; only its
+// hash is stored here, so a DB leak can't be replayed as a valid session.
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model SocialAccount {
@@ -72,6 +109,7 @@ model Post {
   mediaUrls   String    @default("[]") // JSON array of media URLs
   status      String    @default("draft") // draft | scheduled | publishing | published | partial | failed
   scheduledAt DateTime?
+  failureNotifiedAt DateTime? // set once we email the owner about a failure
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

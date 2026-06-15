@@ -76,6 +76,57 @@ export async function exchangeCodeForToken(
   }
 }
 
+export interface RefreshResult {
+  accessToken: string;
+  refreshToken?: string;
+  expiresIn?: number; // seconds
+}
+
+/** Exchange a refresh token for a fresh access token. */
+export async function refreshAccessToken(
+  platform: PlatformId,
+  refreshToken: string,
+): Promise<RefreshResult> {
+  switch (platform) {
+    case "linkedin": {
+      const res = await fetch(
+        "https://www.linkedin.com/oauth/v2/accessToken",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "refresh_token",
+            refresh_token: refreshToken,
+            client_id: process.env.LINKEDIN_CLIENT_ID!,
+            client_secret: process.env.LINKEDIN_CLIENT_SECRET!,
+          }),
+        },
+      );
+      if (!res.ok) throw new Error(`LinkedIn refresh failed: ${await res.text()}`);
+      const t = await res.json();
+      return {
+        accessToken: t.access_token,
+        refreshToken: t.refresh_token,
+        expiresIn: t.expires_in,
+      };
+    }
+    case "instagram": {
+      // Meta long-lived tokens are extended, not refresh-token based.
+      const res = await fetch(
+        "https://graph.facebook.com/v21.0/oauth/access_token" +
+          `?grant_type=fb_exchange_token&client_id=${process.env.META_APP_ID}` +
+          `&client_secret=${process.env.META_APP_SECRET}` +
+          `&fb_exchange_token=${refreshToken}`,
+      );
+      if (!res.ok) throw new Error(`Meta refresh failed: ${await res.text()}`);
+      const t = await res.json();
+      return { accessToken: t.access_token, expiresIn: t.expires_in };
+    }
+    default:
+      throw new Error(`Token refresh not implemented for ${platform}`);
+  }
+}
+
 async function exchangeLinkedIn(code: string): Promise<TokenExchange> {
   const tokenRes = await fetch(
     "https://www.linkedin.com/oauth/v2/accessToken",
@@ -113,8 +164,11 @@ async function exchangeLinkedIn(code: string): Promise<TokenExchange> {
 }
 
 async function exchangeInstagram(code: string): Promise<TokenExchange> {
+  const GRAPH = "https://graph.facebook.com/v21.0";
+
+  // 1. Exchange the auth code for a short-lived user access token.
   const tokenRes = await fetch(
-    "https://graph.facebook.com/v21.0/oauth/access_token" +
+    `${GRAPH}/oauth/access_token` +
       `?client_id=${process.env.META_APP_ID}` +
       `&client_secret=${process.env.META_APP_SECRET}` +
       `&redirect_uri=${encodeURIComponent(redirectUri("instagram"))}` +
@@ -123,14 +177,57 @@ async function exchangeInstagram(code: string): Promise<TokenExchange> {
   if (!tokenRes.ok) {
     throw new Error(`Meta token exchange failed: ${await tokenRes.text()}`);
   }
-  const token = await tokenRes.json();
+  const shortToken = (await tokenRes.json()).access_token as string;
 
-  // In a complete flow you would now call /me/accounts to find the Page, then
-  // the Page's connected instagram_business_account. Simplified here.
+  // 2. Upgrade it to a long-lived user token (~60 days). We keep this as the
+  //    "refresh" token so the hourly refresh job can re-extend it.
+  const llRes = await fetch(
+    `${GRAPH}/oauth/access_token` +
+      `?grant_type=fb_exchange_token&client_id=${process.env.META_APP_ID}` +
+      `&client_secret=${process.env.META_APP_SECRET}` +
+      `&fb_exchange_token=${shortToken}`,
+  );
+  if (!llRes.ok) {
+    throw new Error(`Meta long-lived exchange failed: ${await llRes.text()}`);
+  }
+  const longLived = await llRes.json();
+  const userToken = longLived.access_token as string;
+
+  // 3. Find a Page the user manages that has a connected IG Business account.
+  //    Publishing happens with the Page access token, against the IG account id.
+  const fields = encodeURIComponent(
+    "name,access_token,instagram_business_account{id,username}",
+  );
+  const pagesRes = await fetch(
+    `${GRAPH}/me/accounts?fields=${fields}&access_token=${userToken}`,
+  );
+  if (!pagesRes.ok) {
+    throw new Error(`Meta /me/accounts failed: ${await pagesRes.text()}`);
+  }
+  const pages: Array<{
+    name: string;
+    access_token: string;
+    instagram_business_account?: { id: string; username?: string };
+  }> = (await pagesRes.json()).data ?? [];
+
+  const page = pages.find((p) => p.instagram_business_account);
+  if (!page || !page.instagram_business_account) {
+    throw new Error(
+      "No Instagram Business account found. Link an Instagram Business/Creator " +
+        "account to a Facebook Page you manage, then reconnect.",
+    );
+  }
+
+  const ig = page.instagram_business_account;
   return {
-    externalId: "ig-business-account-id",
-    displayName: "Instagram Business",
-    accessToken: token.access_token,
-    expiresIn: token.expires_in,
+    // The IG business account id is what the publish adapter posts to.
+    externalId: ig.id,
+    displayName: ig.username ? `@${ig.username}` : page.name,
+    // Page access token is used for IG publishing; it's long-lived as long as
+    // the underlying user token is valid.
+    accessToken: page.access_token,
+    refreshToken: userToken,
+    expiresIn: longLived.expires_in,
+    scopes: "instagram_basic,instagram_content_publish,pages_show_list",
   };
 }

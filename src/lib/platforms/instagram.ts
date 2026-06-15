@@ -67,6 +67,35 @@ export const instagramAdapter: PlatformAdapter = {
   },
 };
 
+instagramAdapter.fetchMetrics = async (externalPostId, _externalId, accessToken) => {
+  // like_count + comments_count from the media node; reach from insights.
+  const res = await fetch(
+    `${GRAPH}/${externalPostId}?fields=like_count,comments_count&access_token=${accessToken}`,
+  );
+  if (!res.ok) {
+    throw new Error(`Instagram metrics failed (${res.status})`);
+  }
+  const data = await res.json();
+  let impressions = 0;
+  try {
+    const insights = await fetch(
+      `${GRAPH}/${externalPostId}/insights?metric=reach&access_token=${accessToken}`,
+    );
+    if (insights.ok) {
+      const j = await insights.json();
+      impressions = j.data?.[0]?.values?.[0]?.value ?? 0;
+    }
+  } catch {
+    // insights are best-effort
+  }
+  return {
+    likes: data.like_count ?? 0,
+    comments: data.comments_count ?? 0,
+    shares: 0,
+    impressions,
+  };
+};
+
 function dryRun(input: PublishInput): PublishResult {
   const id = `ig-dryrun-${input.externalId}-${input.text.length}`;
   console.log(`[instagram:dry-run] would publish with ${input.mediaUrls.length} media`);

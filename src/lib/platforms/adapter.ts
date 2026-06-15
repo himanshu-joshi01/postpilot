@@ -20,8 +20,25 @@ export interface PublishResult {
   permalink?: string;
 }
 
+export interface PostMetrics {
+  likes: number;
+  comments: number;
+  shares: number;
+  impressions: number;
+}
+
 export interface PlatformAdapter {
   id: PlatformId;
   /** Publish a single post. Throws on failure (worker records the error). */
   publish(input: PublishInput): Promise<PublishResult>;
+  /**
+   * Fetch engagement metrics for an already-published post. Only called when
+   * the platform's credentials are configured; the sync job simulates growth
+   * in dry-run mode. Optional — platforms without it are skipped.
+   */
+  fetchMetrics?(
+    externalPostId: string,
+    externalId: string,
+    accessToken: string,
+  ): Promise<PostMetrics>;
 }

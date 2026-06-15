@@ -54,6 +54,24 @@ export const linkedinAdapter: PlatformAdapter = {
   },
 };
 
+linkedinAdapter.fetchMetrics = async (externalPostId, _externalId, accessToken) => {
+  // socialActions exposes like/comment counts for a share URN.
+  const res = await fetch(
+    `https://api.linkedin.com/v2/socialActions/${encodeURIComponent(externalPostId)}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+  if (!res.ok) {
+    throw new Error(`LinkedIn metrics failed (${res.status})`);
+  }
+  const data = await res.json();
+  return {
+    likes: data.likesSummary?.totalLikes ?? 0,
+    comments: data.commentsSummary?.totalComments ?? 0,
+    shares: 0,
+    impressions: 0, // requires the organizational analytics endpoint
+  };
+};
+
 function dryRun(input: PublishInput): PublishResult {
   const id = `urn:li:share:dryrun-${input.externalId}-${input.text.length}`;
   console.log(`[linkedin:dry-run] would publish ${input.text.length} chars`);

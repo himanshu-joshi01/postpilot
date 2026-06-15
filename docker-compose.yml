@@ -1,0 +1,45 @@
+# Local infrastructure for PostPilot.
+#   Postgres — the production database (replaces dev SQLite)
+#   Redis    — backs the BullMQ job queue (scheduling, retries)
+#
+# Start with:  docker compose up -d
+# Stop with:   docker compose down   (add -v to also drop the data volume)
+#
+# Ports are offset (5434, 6379) to avoid clashing with other local services.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: postpilot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postpilot
+      POSTGRES_PASSWORD: postpilot
+      POSTGRES_DB: postpilot
+    ports:
+      - "5434:5432"
+    volumes:
+      - postpilot_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postpilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: postpilot-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - postpilot_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postpilot_pgdata:
+  postpilot_redisdata:
