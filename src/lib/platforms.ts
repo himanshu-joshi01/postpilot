@@ -59,8 +59,9 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
     color: "#111827",
     charLimit: 280,
     requiresMedia: false,
-    liveCapable: false,
-    accessNote: "Requires a paid X API tier. Adapter planned.",
+    liveCapable: true,
+    accessNote:
+      "Set XQUIK_API_KEY and XQUIK_ACCOUNT for live publishing through Xquik.",
   },
   threads: {
     id: "threads",

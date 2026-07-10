@@ -44,7 +44,7 @@ workspace at `/signup`.
 | Per-platform validation (char limits, media requirements) | ✅ Built |
 | **Job queue (BullMQ + Redis)** — delayed jobs, retries w/ backoff, reconcile sweep | ✅ Built |
 | Publish pipeline (queue → adapters → status roll-up) | ✅ Built |
-| LinkedIn + Instagram publish adapters | ✅ Built (real API calls + dry-run) |
+| LinkedIn + Instagram + X publish adapters | ✅ Built (real API calls + dry-run) |
 | OAuth connect/callback flows | ✅ Built (+ demo-connect fallback) |
 | Token encryption at rest (AES-256-GCM) | ✅ Built |
 | Auth — email/password, server-side sessions, signup/login/logout | ✅ Built |
@@ -149,6 +149,9 @@ the worker (`npm run worker`); the app container applies migrations on start.
    - **Instagram**: create a Meta app, add *Instagram Graph API*, use a
      Business/Creator account linked to a Facebook Page. Set `META_APP_ID` /
      `META_APP_SECRET`.
+   - **X**: connect the publishing account in Xquik, then set
+     `XQUIK_API_KEY` and `XQUIK_ACCOUNT` (an `@username` or account ID).
+     `XQUIK_BASE_URL` is optional and defaults to `https://xquik.com`.
 
    Redirect URI for each is `${APP_URL}/api/oauth/<platform>/callback`.
 

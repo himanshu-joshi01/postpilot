@@ -27,6 +27,8 @@ export interface PostMetrics {
   impressions: number;
 }
 
+export class NonRetryablePublishError extends Error {}
+
 export interface PlatformAdapter {
   id: PlatformId;
   /** Publish a single post. Throws on failure (worker records the error). */

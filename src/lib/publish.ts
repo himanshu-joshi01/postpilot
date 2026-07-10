@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { decrypt } from "@/lib/crypto";
 import { getAdapter } from "@/lib/platforms/index";
 import { sendPublishFailureEmail } from "@/lib/email";
+import { NonRetryablePublishError } from "@/lib/platforms/adapter";
 
 // The publishing engine. Shared by the background worker (worker/scheduler.ts)
 // and the cron route (/api/cron/publish) so both paths behave identically.
@@ -178,7 +179,13 @@ export async function publishTarget(targetId: string): Promise<boolean> {
     const message = err instanceof Error ? err.message : String(err);
     await db.postTarget.update({
       where: { id: targetId },
-      data: { status: "failed", error: message.slice(0, 500) },
+      data: {
+        status: "failed",
+        error: message.slice(0, 500),
+        ...(err instanceof NonRetryablePublishError
+          ? { attempts: MAX_ATTEMPTS }
+          : {}),
+      },
     });
     return false;
   }
