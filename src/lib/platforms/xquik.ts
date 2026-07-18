@@ -18,6 +18,10 @@ interface XquikCreateTweetResponse {
   tweetId: string;
 }
 
+interface XquikPendingTweetResponse {
+  writeActionId: string;
+}
+
 function getConfig(): XquikConfig | null {
   const apiKey = process.env.XQUIK_API_KEY?.trim();
   const account = process.env.XQUIK_ACCOUNT?.trim();
@@ -27,22 +31,57 @@ function getConfig(): XquikConfig | null {
     account,
     apiKey,
     baseUrl: (process.env.XQUIK_BASE_URL?.trim() || DEFAULT_BASE_URL).replace(
-      /\/$/,
+      /\/+$/,
       "",
     ),
   };
 }
 
 function authHeaders(apiKey: string): Record<string, string> {
-  return apiKey.startsWith("xq_")
-    ? { "x-api-key": apiKey }
-    : { Authorization: `Bearer ${apiKey}` };
+  return { "x-api-key": apiKey };
 }
 
 function isCreatedTweet(value: unknown): value is XquikCreateTweetResponse {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
-  return candidate.success === true && typeof candidate.tweetId === "string";
+  return (
+    candidate.success === true &&
+    typeof candidate.tweetId === "string" &&
+    candidate.tweetId.length > 0
+  );
+}
+
+function isPendingTweet(value: unknown): value is XquikPendingTweetResponse {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.writeActionId === "string" &&
+    candidate.writeActionId.length > 0
+  );
+}
+
+async function parseCreatedTweet(
+  response: Response,
+): Promise<XquikCreateTweetResponse> {
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new NonRetryablePublishError(
+      "Xquik confirmed the request but returned unreadable JSON. Check recent Xquik write actions before retrying.",
+    );
+  }
+  if (!isCreatedTweet(payload)) {
+    throw new NonRetryablePublishError(
+      "Xquik returned an invalid create-tweet response.",
+    );
+  }
+  return payload;
+}
+
+async function pendingWriteAction(response: Response): Promise<string | null> {
+  const payload: unknown = await response.json().catch(() => null);
+  return isPendingTweet(payload) ? payload.writeActionId : null;
 }
 
 export const xquikAdapter: PlatformAdapter = {
@@ -69,20 +108,19 @@ export const xquikAdapter: PlatformAdapter = {
     });
 
     if (response.status === 202) {
+      const writeActionId = await pendingWriteAction(response);
+      const actionReference = writeActionId
+        ? ` Write action: ${writeActionId}.`
+        : "";
       throw new NonRetryablePublishError(
-        "X publish confirmation is pending. Check the Xquik write action before retrying.",
+        `X publish confirmation is pending.${actionReference} Check the Xquik write action before retrying.`,
       );
     }
     if (!response.ok) {
       throw new Error(`X publish via Xquik failed (${response.status}).`);
     }
 
-    const payload: unknown = await response.json();
-    if (!isCreatedTweet(payload)) {
-      throw new NonRetryablePublishError(
-        "Xquik returned an invalid create-tweet response.",
-      );
-    }
+    const payload = await parseCreatedTweet(response);
 
     return {
       externalPostId: payload.tweetId,

@@ -39,7 +39,7 @@ export function BillingPlans({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Checkout failed");
-      window.location.href = data.url;
+      window.location.assign(data.url);
     } catch (e) {
       alert(e instanceof Error ? e.message : String(e));
       setBusy(null);
@@ -52,7 +52,7 @@ export function BillingPlans({
       const res = await fetch("/api/billing/portal", { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not open portal");
-      window.location.href = data.url;
+      window.location.assign(data.url);
     } catch (e) {
       alert(e instanceof Error ? e.message : String(e));
       setBusy(null);

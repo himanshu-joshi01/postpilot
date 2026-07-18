@@ -68,7 +68,29 @@ test("Xquik adapter", async (t) => {
   await t.test("does not retry an unconfirmed write", async () => {
     process.env.XQUIK_API_KEY = "xq_test";
     process.env.XQUIK_ACCOUNT = "@postpilot";
-    globalThis.fetch = async () => new Response(null, { status: 202 });
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ writeActionId: "write-123" }), {
+        status: 202,
+        headers: { "Content-Type": "application/json" },
+      });
+
+    await assert.rejects(
+      xquikAdapter.publish(input),
+      (error: unknown) =>
+        error instanceof NonRetryablePublishError &&
+        error.message.includes("write-123"),
+    );
+  });
+
+  await t.test("does not retry a successful write with invalid JSON", async () => {
+    process.env.XQUIK_API_KEY = "legacy-key";
+    process.env.XQUIK_ACCOUNT = "@postpilot";
+    globalThis.fetch = async (_url, init) => {
+      const headers = init?.headers as Record<string, string>;
+      assert.equal(headers["x-api-key"], "legacy-key");
+      assert.equal(headers.Authorization, undefined);
+      return new Response("not-json", { status: 200 });
+    };
 
     await assert.rejects(
       xquikAdapter.publish(input),

@@ -36,7 +36,7 @@ export interface PlatformAdapter {
   /**
    * Fetch engagement metrics for an already-published post. Only called when
    * the platform's credentials are configured; the sync job simulates growth
-   * in dry-run mode. Optional — platforms without it are skipped.
+   * in dry-run mode. Optional - platforms without it are skipped.
    */
   fetchMetrics?(
     externalPostId: string,
