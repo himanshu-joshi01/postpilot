@@ -27,6 +27,8 @@ export interface PostMetrics {
   impressions: number;
 }
 
+export class NonRetryablePublishError extends Error {}
+
 export interface PlatformAdapter {
   id: PlatformId;
   /** Publish a single post. Throws on failure (worker records the error). */
@@ -34,7 +36,7 @@ export interface PlatformAdapter {
   /**
    * Fetch engagement metrics for an already-published post. Only called when
    * the platform's credentials are configured; the sync job simulates growth
-   * in dry-run mode. Optional — platforms without it are skipped.
+   * in dry-run mode. Optional - platforms without it are skipped.
    */
   fetchMetrics?(
     externalPostId: string,

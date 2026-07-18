@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, Plus, RefreshCw, Trash2, Check } from "lucide-react";
+import { AlertTriangle, Plus, RefreshCw, Check } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -75,7 +75,7 @@ export default async function AccountsPage({
                       </p>
                     ) : (
                       <p className="text-xs text-muted">
-                        Connected · scopes: {a.scopes ?? "—"}
+                        Connected · scopes: {a.scopes ?? "None"}
                       </p>
                     )}
                   </div>
